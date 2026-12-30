@@ -121,9 +121,8 @@
       k.restore();
     }
 
-    // --- 出来事（横切った・乗った・かべ）に合わせて、火花や文字を出す ---
+    // --- 出来事（線に乗った・かべ）に合わせて、火花や文字を出す ---
     function happen(e, race) {
-      if (e.type === 'cross') { pop(e.x, e.y, '横切った', '#ff7a68'); burst(e.x, e.y, LAP_COLORS[e.line], 14, 130); shake = 5; }
       if (e.type === 'ride') { pop(race.x, race.y, '×' + e.count, LAP_COLORS[e.line]); }
       if (e.type === 'wall') { burst(e.x, e.y, '#ffc06a', 10, 150); if (e.power > .2) shake = 4; }
     }
@@ -177,12 +176,7 @@
 
       if (o.ghost) car(g, o.ghost[0], o.ghost[1], o.ghost[2], '', true);
       if (!race.done) {
-        car(g, x, y, head, color, false, race.held);
-        // 車の横の三角。おしたらどちらに曲がるかを表す
-        if (o.arrow) {
-          const a = head + race.dir * Math.PI / 2; g.save(); g.translate(x + Math.cos(a) * 31, y + Math.sin(a) * 31); g.rotate(a);
-          g.globalAlpha = race.held ? 1 : .6; g.fillStyle = race.held ? '#fff' : '#cfd6dd'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-4, -8); g.lineTo(-4, 8); g.fill(); g.restore();
-        }
+        car(g, x, y, head, color, false, race.steer !== 0);
       }
       // 車の近くの文字
       pops = pops.filter(p => (p.life -= dt * 1.3) > 0);

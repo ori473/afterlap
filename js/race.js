@@ -2,8 +2,9 @@
 // race.js … 走り方とルールを計算するファイル（絵や音はここでは出さない）
 //
 // ・車はいつも自動で前に進む
-// ・おしている間だけ、次のカーブの向きに曲がる
-// ・前の周の自分の線に重なると加速、横切ると減速
+// ・左のボタンで左、右のボタンで右に曲がる。おしていない間は、まっすぐ進む
+// ・前の周の自分の線に重なると加速。線が多く重なっているほど速い
+// ・速いほど曲がりにくい。かべに当たると減速
 // ============================================================
 (function (G) {
   'use strict';
@@ -27,8 +28,6 @@
     ridePull: 0.045,    // 線に吸いつく強さ
     boost: [0, 62, 86, 106, 122, 134],  // 重なった線の数ごとの、速さの上乗せ
     boostAccel: 95,     // 線に乗っている時の加速
-    crossAngle: 0.24,   // これより大きい角度で線をまたぐと「横切った」
-    crossLoss: 0.15,    // 1本横切るごとに失う速さの割合
     wall: 0.62,         // かべに当たっている間の、速さの上限（baseの何倍か）
     carHalf: 9          // 車のはばの半分
   };
@@ -37,72 +36,68 @@
   const wrap = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
-  function create(course) {
+  // 難易度。車の速さが変わる（speed は速さの倍率、turn は曲がる強さの倍率）
+  const LEVELS = {
+    easy: { name: 'イージー', speed: 0.8, turn: 0.9 },
+    normal: { name: 'ノーマル', speed: 1, turn: 1 },
+    hard: { name: 'ハード', speed: 1.2, turn: 1.1 }
+  };
+
+  function create(course, level) {
     const a = course.ang[0];
     return {
-      course, time: 0, lap: 0, done: false,
+      course, level: LEVELS[level] || LEVELS.normal, time: 0, lap: 0, done: false,
       i: 0, off: 0, x: course.x[0], y: course.y[0],
       head: a, move: a,            // head＝車の向き、move＝実際に進む向き
-      speed: 0, turning: 0,        // turning は 0〜1（どれだけ曲がっているか）
-      held: false, dir: course.dir[0],
+      speed: 0, turning: 0,        // turning は -1〜1（左いっぱい〜右いっぱい）
+      steer: 0,
       lines: [],                   // 前の周までの線
       now: newLine(course),        // 今かいている線
       ride: 0, rideLine: -1, rideTime: 0, wall: false,
-      side: [], cool: [],          // 線のどちら側にいるか／続けて減速しないための待ち時間
       lapTimes: [], lapStart: 0,
-      stats: { ride: 0, cross: 0, wall: 0 },
-      events: []                   // 「横切った」などの出来事。絵と音のファイルが読む
+      stats: { ride: 0, wall: 0, top: 0 },   // 線に乗った時間、かべに当たった時間、いちばん速かった時の速さ
+      events: []                   // 「線に乗った」などの出来事。絵と音のファイルが読む
     };
   }
   function newLine(course) { return { off: new Float32Array(course.N), rel: new Float32Array(course.N), filled: 0 }; }
 
-  // 1回分（120分の1秒）進める。press はおしているかどうか
-  function step(r, press) {
+  // 1回分（120分の1秒）進める。steer は -1（左）、0（おしていない）、1（右）
+  function step(r, steer) {
     if (r.done) return;
     const c = r.course, N = c.N, dt = RULE.dt, k = Math.floor(r.i) % N;
+    const fast = r.level.speed, power = RULE.turn * r.level.turn, base = RULE.base * fast;
     r.time += dt;
 
-    // --- 曲がる向き。おした時に決まり、はなすまで変わらない ---
-    if (press && !r.held) r.dir = c.dir[k];
-    if (!press) r.dir = c.dir[k];
-    r.held = press;
-    r.turning += clamp((press ? 1 : 0) - r.turning, -RULE.turnUp * dt, RULE.turnUp * dt);
+    // --- ハンドル。急には切れず、少しずつ steer に近づく ---
+    r.steer = steer;
+    r.turning += clamp(steer - r.turning, -RULE.turnUp * dt, RULE.turnUp * dt);
 
     // --- 線との関係を調べる ---
     let road = c.ang[k], rel = wrap(r.move - road);
     let count = 0, near = -1, nearGap = 99;
     r.lines.forEach((ln, n) => {
       const gap = r.off - ln.off[k], angle = Math.abs(rel - ln.rel[k]);
-      if (r.cool[n] > 0) r.cool[n] -= dt;
       if (!r.wall && Math.abs(gap) < RULE.rideWidth && angle < RULE.rideAngle) {
-        count++; r.side[n] = 0;                 // 0 は「線の上」。ここから出る時は減速しない
+        count++;
         if (Math.abs(gap) < Math.abs(nearGap)) { near = n; nearGap = gap; }
       }
-      const s = gap > 0 ? 1 : -1;
-      if (r.side[n] && s !== r.side[n] && angle > RULE.crossAngle) {
-        r.side[n] = s;
-        if (r.cool[n] > 0) return;
-        r.speed *= 1 - RULE.crossLoss; r.cool[n] = 0.5; r.stats.cross++;
-        r.events.push({ type: 'cross', line: n, x: r.x, y: r.y });
-      }
-      if (Math.abs(gap) > RULE.rideWidth) r.side[n] = s;
     });
     if (count > r.ride) r.events.push({ type: 'ride', count, line: near });
     r.ride = count; r.rideLine = near;
     if (count) { r.rideTime += dt; r.stats.ride += dt; } else r.rideTime = 0;
 
-    // --- おしている時は曲がる。線に乗ったままカーブに入ると、線にそって曲がる ---
+    // --- おしている時は曲がる。線に乗ったままカーブと同じ向きをおすと、線にそって曲がる ---
     // ただし曲がる強さには限りがあるので、速すぎると線から外側へふくらむ
-    let turn = RULE.turn;
-    if (near >= 0 && c.corner[k] >= 0 && r.dir === c.dir[k]) {
-      const ln = r.lines[near], bend = lineBend(c, ln, k) * r.speed * r.dir;       // 線と同じだけ曲がる強さ
-      const want = road + ln.rel[k] + r.dir * bend / RULE.grip - clamp(nearGap * RULE.ridePull, -0.3, 0.3);
-      turn = clamp(bend + wrap(want - r.head) * r.dir * RULE.rideHold, 0, RULE.turn * 1.12);
+    let turn = power;
+    if (near >= 0 && c.corner[k] >= 0 && steer === c.dir[k]) {
+      const ln = r.lines[near], bend = lineBend(c, ln, k) * r.speed * steer;       // 線と同じだけ曲がる強さ
+      const want = road + ln.rel[k] + steer * bend / RULE.grip - clamp(nearGap * RULE.ridePull, -0.3, 0.3);
+      turn = clamp(bend + wrap(want - r.head) * steer * RULE.rideHold, 0, power * 1.12);
     }
-    r.head += r.dir * turn * r.turning * dt;
+    r.head += turn * r.turning * dt;
 
     // --- おしていない時は、直線では道の向きに、線の上では線の向きにもどる ---
-    if (!press) {
+    if (!steer) {
       if (near >= 0) {
         const want = road + r.lines[near].rel[k] - clamp(nearGap * RULE.ridePull, -0.3, 0.3);
         r.head += clamp(wrap(want - r.head), -0.5, 0.5) * RULE.straighten * 1.6 * dt;
@@ -115,11 +110,12 @@
     r.move += wrap(r.head - r.move) * Math.min(1, RULE.grip * dt);
 
     // --- 速さ ---
-    const top = RULE.base + RULE.boost[Math.min(count, RULE.boost.length - 1)];
-    if (r.speed < top) r.speed = Math.min(top, r.speed + (r.speed < RULE.base ? RULE.accel : RULE.boostAccel) * dt);
-    else r.speed = Math.max(top, r.speed - RULE.fade * dt);
+    const top = base + RULE.boost[Math.min(count, RULE.boost.length - 1)] * fast;
+    if (r.speed < top) r.speed = Math.min(top, r.speed + (r.speed < base ? RULE.accel : RULE.boostAccel) * fast * dt);
+    else r.speed = Math.max(top, r.speed - RULE.fade * fast * dt);
     const slip = Math.abs(wrap(r.head - r.move));
     r.speed -= r.speed * slip * RULE.scrub * dt;
+    r.stats.top = Math.max(r.stats.top, r.speed);
 
     // --- 進む ---
     r.x += Math.cos(r.move) * r.speed * dt; r.y += Math.sin(r.move) * r.speed * dt;
@@ -142,7 +138,7 @@
       road = c.ang[q];
       const into = wrap(r.move - road) * s;
       if (into > 0) { r.move -= s * into * Math.min(1, 14 * dt); r.head -= s * Math.max(0, wrap(r.head - road) * s) * Math.min(1, 9 * dt); }
-      const max = RULE.base * RULE.wall;
+      const max = base * RULE.wall;
       if (r.speed > max) r.speed -= (r.speed - max) * Math.min(1, 5 * dt);
       r.stats.wall += dt;
       if (!r.wall) r.events.push({ type: 'wall', x: r.x - sn * s * RULE.carHalf, y: r.y + cs * s * RULE.carHalf, power: into });
@@ -181,10 +177,10 @@
     }
     r.lines.push(ln);
     r.lapTimes.push(r.time - r.lapStart); r.lapStart = r.time;
-    r.i -= N; r.lap++; r.side = []; r.cool = [];
+    r.i -= N; r.lap++;
     if (r.lap >= LAPS) { r.done = true; r.lap = LAPS - 1; r.events.push({ type: 'finish' }); }
     else { r.now = newLine(c); r.events.push({ type: 'lap', lap: r.lap }); }
   }
 
-  G.Race = { RULE, create, step, wrap, clamp };
+  G.Race = { RULE, LEVELS, create, step, wrap, clamp };
 })(typeof window === 'undefined' ? globalThis : window);

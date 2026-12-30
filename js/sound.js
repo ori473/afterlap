@@ -69,7 +69,6 @@
   }
   const play = {
     ride(n) { [0, 3, 7, 10, 14].slice(0, n).forEach((k, i) => note(hz(69 + k), ac.currentTime + i * .04, .2, .07, 'triangle')); },
-    cross() { note(170, ac.currentTime, .22, .2, 'sawtooth', 60); hiss(ac.currentTime, .12, .12, 900); },
     wall() { note(90, ac.currentTime, .14, .22, 'square', 45); hiss(ac.currentTime, .1, .1, 500); },
     lap() { [0, 7, 12].forEach((k, i) => note(hz(72 + k), ac.currentTime + i * .07, .28, .1, 'triangle')); },
     count() { note(440, ac.currentTime, .14, .16, 'square'); }, go() { note(880, ac.currentTime, .4, .16, 'square'); },

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>AFTERLAP</title>
-<meta name="description" content="敵は、1周前の自分。前の周に走った線を使って、タイムをちぢめるレースゲーム。">
+<meta name="description" content="味方は、1周前の自分。前の周に走った線に重なって加速する、タイムアタックのレースゲーム。">
 <meta name="theme-color" content="#0f1419">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
@@ -21,15 +21,18 @@
   <div class="hud-right"><span class="speed"><b id="h-speed">0</b> km/h</span>
     <button id="b-pause" class="icon" type="button" aria-label="一時停止"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
 </div>
+<!-- 左右のボタン（スマホの時だけ出す）。実際には画面の左半分・右半分のどこをおしてもよい -->
+<div id="pads" class="pads" aria-hidden="true"><i id="pad-l"><svg viewBox="0 0 40 40"><path d="M26 6L10 20l16 14"/></svg></i><i id="pad-r"><svg viewBox="0 0 40 40"><path d="M14 6l16 14-16 14"/></svg></i></div>
 <p id="tip" class="tip" aria-live="polite"></p>
 <div id="count" class="count" aria-hidden="true"></div>
 
 <!-- タイトルとコース選び -->
 <section id="title" class="panel">
   <h1 aria-label="AFTERLAP"><svg id="logo" viewBox="-12 -8 426 82" aria-hidden="true"></svg></h1>
-  <p class="lead">敵は、1周前の自分。</p>
+  <p class="lead">味方は、1周前の自分。<small id="ver"></small></p>
   <div id="courses" class="courses" role="radiogroup" aria-label="コース"></div>
-  <button id="b-start" class="main" type="button">スタート</button>
+  <div id="levels" class="levels" role="radiogroup" aria-label="難易度"></div>
+  <div class="acts"><button id="b-start" class="main" type="button">スタート</button><button id="b-new" type="button" hidden>作り直す</button><button id="b-drop" type="button" hidden>★ 外す</button></div>
   <div class="sub">
     <button id="b-how" type="button">遊び方</button>
     <button id="b-sound" type="button" aria-pressed="true">音 オン</button>
@@ -42,14 +45,14 @@
   <div class="box">
     <h2>遊び方</h2>
     <ul class="rules">
-      <li><svg viewBox="0 0 96 60"><path class="road" d="M4 48H50Q78 48 78 20V2"/><path class="l3" d="M4 48H50Q78 48 78 24"/><path class="tri" d="M70 27l8-13 8 13z"/></svg>
-        <div><b>おしている間だけ曲がる</b><p>車は自動で走る。画面のどこでもよいので、おすと次のカーブの向きに曲がる。パソコンはスペースキーかクリック。</p></div></li>
+      <li><svg viewBox="0 0 96 60"><rect class="pad" x="4" y="8" width="38" height="44" rx="8"/><rect class="pad" x="54" y="8" width="38" height="44" rx="8"/><path class="l3" d="M28 20L18 30l10 10M68 20l10 10-10 10"/></svg>
+        <div><b>左右のボタンで曲がる</b><p>車は自動で走る。画面の左側で左、右側で右に曲がる。パソコンは ← → キー。</p></div></li>
       <li><svg viewBox="0 0 96 60"><path class="road" d="M4 32H92"/><path class="l1" d="M4 26C30 26 40 32 92 32"/><path class="l2" d="M4 38C30 38 40 32 92 32"/><path class="tri" d="M62 24l14 8-14 8z"/></svg>
-        <div><b>前の周の線に重なると加速</b><p>1周走るごとに、自分の線がコースに残る。重なっている線が多いほど速くなる。</p></div></li>
-      <li><svg viewBox="0 0 96 60"><path class="road" d="M4 32H92"/><path class="l1" d="M4 32H92"/><path class="l3" d="M22 8L70 54"/><path class="x" d="M38 24l16 16M54 24L38 40"/></svg>
-        <div><b>線をななめに横切ると減速</b><p>そっと近づけば、減速せずに乗れる。かべに当たっても減速する。</p></div></li>
+        <div><b>前の周の線に重なると加速</b><p>1周走るごとに、自分の線が残る。同じ所を走って線を重ねるほど、もっと速くなる。</p></div></li>
+      <li><svg viewBox="0 0 96 60"><path class="road" d="M4 46H40Q74 46 74 12V2"/><path class="l1" d="M4 46H40Q74 46 74 12V4"/><path class="l3 dash" d="M4 46H44Q70 46 85 30"/><path class="x" d="M80 22l10 12M91 22L79 34"/></svg>
+        <div><b>速いほど、曲がりにくい</b><p>速すぎると、カーブで線から外にふくらむ。かべに当たると減速する。</p></div></li>
     </ul>
-    <p class="hint">6周の合計タイムで勝負。1周目の走りが、後の自分の道になる。</p>
+    <p class="hint">6周の合計タイムで勝負。速くなった後でも走れる線を、1周目から作ろう。</p>
     <button id="b-how-close" class="main" type="button">とじる</button>
   </div>
 </section>
@@ -66,12 +69,12 @@
 
 <!-- 結果 -->
 <section id="result" class="panel">
-  <p class="rlab"><span id="r-course"></span><span id="r-new" class="new" hidden>新記録</span></p>
+  <div class="rlab"><span id="r-course"></span><small id="r-level"></small><span id="r-new" class="new" hidden>新記録</span><button id="b-fav" class="fav" type="button" aria-pressed="false" hidden>☆ お気に入り</button></div>
   <div class="total"><b id="r-time">0:00.00</b><span id="r-rank" class="rank">S</span></div>
   <p id="r-diff" class="rdiff"></p>
   <ol id="r-laps" class="laps"></ol>
   <p id="r-stats" class="stats"></p>
-  <div class="acts"><button id="b-again" class="main" type="button">もう一度</button><button id="b-title" type="button">コース選び</button></div>
+  <div class="acts"><button id="b-again" class="main" type="button">もう一度</button><button id="b-other" type="button" hidden>別のコース</button><button id="b-title" type="button">コース選び</button></div>
 </section>
 
 <!-- 画面がたて長の時 -->

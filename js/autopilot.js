@@ -15,12 +15,12 @@
       const c = r.course, look = Math.max(8, r.speed * o.ahead / c.ds);
       const p = at(c, r.i + look, o.aim(r, Math.floor(r.i + look) % c.N));
       // 反応がおくれる分だけ、先の向きを予想する（人も同じことをしている）
-      const coming = queue.filter(Boolean).length * RULE.dt * RULE.turn * r.dir;
+      const coming = queue.reduce((a, b) => a + b, 0) * RULE.dt * RULE.turn * r.level.turn;
       if (--wait < 0) { wait = 30; error = (o.random() - 0.5) * 2 * o.miss; }   // miss はねらいのずれ
       const lag = r.move + wrap(r.head - r.move) * 0.6 + coming * 0.8 + error;
-      const need = wrap(Math.atan2(p[1] - r.y, p[0] - r.x) - lag) * r.course.dir[Math.floor(r.i) % c.N];
-      queue.push(need > o.dead);
-      return queue.length > o.delay ? queue.shift() : false;   // delay は反応のおくれ
+      const need = wrap(Math.atan2(p[1] - r.y, p[0] - r.x) - lag);
+      queue.push(need > o.dead ? 1 : need < -o.dead ? -1 : 0);   // 1 は右、-1 は左
+      return queue.length > o.delay ? queue.shift() : 0;   // delay は反応のおくれ
     };
   }
   // 前の周の線をねらう運転手（まだ線がない1周目は、まん中を走る）
