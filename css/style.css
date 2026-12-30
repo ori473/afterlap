@@ -1,0 +1,101 @@
+/* AFTERLAP の見た目 */
+:root{
+  --bg:#0f1419; --ink:#f3f1ea; --dim:#97a1ac; --line:#2c3540; --face:#171d24;
+  --l1:#ff3d81; --l2:#29d3ff; --l3:#ffd24a; --good:#5ee38a; --bad:#ff7a68;
+  --num:Bahnschrift,"DIN Alternate","Roboto Condensed","Roboto","Helvetica Neue",Arial,sans-serif;
+  --pad-l:max(20px,env(safe-area-inset-left)); --pad-r:max(20px,env(safe-area-inset-right));
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);overscroll-behavior:none;
+  font-family:"BIZ UDPGothic","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP","Yu Gothic",Meiryo,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+[hidden]{display:none!important}
+b,.speed,.dim,.lab{font-family:var(--num);font-variant-numeric:tabular-nums}
+
+/* 画面の切りかえ。body の data-screen に合うものだけ出す */
+.panel,.sheet,.hud,.count,.tip{display:none}
+[data-screen=title] #title,[data-screen=how] #title,[data-screen=result] #result{display:flex}
+[data-screen=how] #how,[data-screen=pause] #pause{display:flex}
+[data-screen=race] .hud,[data-screen=count] .hud,[data-screen=pause] .hud,[data-screen=goal] .hud{display:flex}
+[data-screen=race] .tip,[data-screen=count] .tip,[data-screen=count] .count,[data-screen=goal] .count{display:block}
+
+/* ボタン */
+button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:#566270}
+button:focus-visible{outline:3px solid var(--l2);outline-offset:2px}
+button.main{background:var(--l3);border-color:var(--l3);color:#15120a;font-weight:700;font-size:18px;min-height:52px}
+button.main:hover{background:#ffdf7d}
+button:active{transform:translateY(1px)}
+.sub{display:flex;gap:8px}.sub button{flex:1;font-size:14px;color:#c6cdd5;padding:0 8px;white-space:nowrap}
+
+.acts{display:flex;gap:8px}.acts .main{flex:1.7}.acts button{flex:1;padding:0 8px;white-space:nowrap}
+
+/* 左側のパネル（タイトルと結果） */
+.panel{position:fixed;inset:0 auto 0 0;width:min(400px,46vw);padding:16px 0 16px var(--pad-l);flex-direction:column;justify-content:center;gap:14px;overflow:auto;touch-action:pan-y}
+h1 svg{display:block;width:100%;height:auto}
+.lead{font-size:17px;letter-spacing:.06em;color:#d5d9dd}
+.courses{display:grid;gap:6px;margin-top:4px}
+.courses button{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;text-align:left;padding:6px 12px 6px 8px;min-height:58px;background:rgba(23,29,36,.78)}
+.courses button[aria-checked=true]{border-color:var(--l3);background:#232417}
+.courses svg{width:52px;height:40px;fill:none;stroke:#7a8692;stroke-width:60;stroke-linejoin:round}
+.courses [aria-checked=true] svg{stroke:var(--l3)}
+.courses b{display:block;font-size:18px;letter-spacing:.04em}
+.courses small{display:block;font-size:12px;color:var(--dim);line-height:1.35}
+.courses .best{font-family:var(--num);font-size:15px;text-align:right;color:#d5d9dd;font-variant-numeric:tabular-nums}
+.courses .best i{display:block;font-style:normal;font-size:20px;color:var(--l3)}
+
+/* 走っている間の表示 */
+.hud{position:fixed;inset:0 0 auto 0;height:var(--hud,60px);padding:0 var(--pad-r) 0 var(--pad-l);align-items:center;justify-content:space-between;pointer-events:none;white-space:nowrap}
+.hud>div{flex:1;display:flex;align-items:center;gap:8px}
+.hud-lap{font-size:15px}.hud-lap b{font-size:30px}.lab{color:var(--dim);letter-spacing:.08em}.dim{color:var(--dim)}
+.pips{display:flex;gap:4px;margin-left:8px}.pips i{width:18px;height:5px;border-radius:3px;background:var(--line)}
+.hud-time{justify-content:center}.hud-time b{font-size:32px}
+.diff{font-family:var(--num);font-size:18px;width:0;overflow:visible;font-variant-numeric:tabular-nums}
+.diff.good,.rdiff.good{color:var(--good)}.diff.bad,.rdiff.bad{color:var(--bad)}
+.hud-right{justify-content:flex-end}.speed{color:var(--dim)}.speed b{color:var(--ink);font-size:22px}
+.icon{pointer-events:auto;width:44px;padding:0;border:0;display:grid;place-items:center}
+.icon svg{width:26px;fill:none;stroke:var(--ink);stroke-width:3.4;stroke-linecap:round}
+.tip{position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;font-size:17px;font-weight:700;pointer-events:none;opacity:0;transition:opacity .3s;text-shadow:0 0 6px var(--bg),0 0 6px var(--bg),0 0 10px var(--bg)}
+.tip.on{opacity:1}
+.count{position:fixed;inset:0;margin:auto;height:1.2em;text-align:center;font:700 min(26vh,170px)/1.2 var(--num);pointer-events:none;text-shadow:0 4px 30px #000}
+
+/* 重ねて出す箱（遊び方と一時停止） */
+.sheet{position:fixed;inset:0;background:rgba(8,11,14,.82);align-items:center;justify-content:center;padding:12px}
+.box{width:min(620px,100%);max-height:100%;overflow:auto;background:var(--face);border:1px solid var(--line);border-radius:10px;padding:20px 24px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y}
+.box.small{width:min(340px,100%)}
+h2{font-size:20px}
+.rules{list-style:none;display:grid;gap:10px}
+.rules li{display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:center}
+.rules svg{width:96px;fill:none;stroke-linecap:round}
+.rules .road{stroke:#2f3641;stroke-width:28;stroke-linecap:butt}.rules .l1{stroke:var(--l1);stroke-width:4}.rules .l2{stroke:var(--l2);stroke-width:4}.rules .l3{stroke:var(--l3);stroke-width:4}
+.rules .tri{fill:#fff}.rules .x{stroke:#fff;stroke-width:4}
+.rules b{font-family:inherit;font-size:16px}.rules p{font-size:14px;line-height:1.55;color:#c6cdd5}
+.hint{font-size:14px;color:var(--l3);line-height:1.5}
+
+/* 結果 */
+.rlab{font-family:var(--num);letter-spacing:.06em;color:#d5d9dd;font-size:18px;display:flex;align-items:center;gap:12px}
+.new{font-size:14px;font-weight:700;color:#15120a;background:var(--good);border-radius:4px;padding:3px 8px;letter-spacing:0}
+.total{display:flex;align-items:baseline;gap:18px}.total b{font-size:min(64px,16vh);line-height:1}
+.rank{font:700 min(56px,14vh)/1 var(--num);color:var(--l3)}
+.rdiff,.stats{font-size:14px;color:#c6cdd5;line-height:1.6}
+.laps{list-style:none;display:grid;gap:4px}
+.laps li{display:grid;grid-template-columns:16px 1fr 54px;gap:10px;align-items:center;font:15px/1.2 var(--num);font-variant-numeric:tabular-nums}
+.laps i{display:block;height:8px;border-radius:4px}.laps span:last-child{text-align:right}
+
+.rotate{display:none;position:fixed;inset:0;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:16px;font-size:16px;line-height:1.7;padding:24px;text-align:center}
+.rotate svg{width:96px;fill:none;stroke:var(--l3);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+@media (orientation:portrait) and (max-width:700px){.rotate{display:flex}}
+
+/* スマホの横向きなど、たてが短い画面 */
+@media (max-height:480px){
+  .panel{gap:7px;padding-top:8px;padding-bottom:8px;width:min(340px,46vw)}
+  h1 svg{width:78%}.lead{font-size:14px}
+  .courses{gap:5px;margin:0}.courses button{min-height:46px;padding:2px 10px 2px 6px;grid-template-columns:42px 1fr auto;gap:8px}
+  .courses svg{width:42px;height:32px}.courses b{font-size:16px}.courses small{display:none}
+  .courses .best{font-size:13px}.courses .best i{font-size:16px}
+  button.main{min-height:46px}
+  .hud-lap b{font-size:24px}.hud-time b{font-size:25px}.speed b{font-size:19px}.pips i{width:12px}
+  .box{padding:12px 18px;gap:8px}.rules{gap:6px}.rules li{grid-template-columns:72px 1fr}.rules svg{width:72px}.rules b{font-size:15px}.rules p{font-size:13px;line-height:1.4}.hint{font-size:13px}
+  .laps{gap:1px}.laps li{font-size:13px}.laps i{height:6px}.stats,.rdiff{font-size:13px;line-height:1.4}.tip{font-size:15px}
+}

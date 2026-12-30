@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>AFTERLAP</title>
+<meta name="description" content="敵は、1周前の自分。前の周に走った線を使って、タイムをちぢめるレースゲーム。">
+<meta name="theme-color" content="#0f1419">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="title">
+
+<!-- コース・車・線は、すべてこの1枚のキャンバスにかく -->
+<canvas id="view" aria-label="レースの画面"></canvas>
+
+<!-- 走っている間の表示 -->
+<div id="hud" class="hud">
+  <div class="hud-lap"><span class="lab">LAP</span><b id="h-lap">1</b><span class="dim">/6</span><span id="h-pips" class="pips"></span></div>
+  <div class="hud-time"><b id="h-time">0:00.00</b><span id="h-diff" class="diff"></span></div>
+  <div class="hud-right"><span class="speed"><b id="h-speed">0</b> km/h</span>
+    <button id="b-pause" class="icon" type="button" aria-label="一時停止"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+</div>
+<p id="tip" class="tip" aria-live="polite"></p>
+<div id="count" class="count" aria-hidden="true"></div>
+
+<!-- タイトルとコース選び -->
+<section id="title" class="panel">
+  <h1 aria-label="AFTERLAP"><svg id="logo" viewBox="-12 -8 426 82" aria-hidden="true"></svg></h1>
+  <p class="lead">敵は、1周前の自分。</p>
+  <div id="courses" class="courses" role="radiogroup" aria-label="コース"></div>
+  <button id="b-start" class="main" type="button">スタート</button>
+  <div class="sub">
+    <button id="b-how" type="button">遊び方</button>
+    <button id="b-sound" type="button" aria-pressed="true">音 オン</button>
+    <button id="b-full" type="button" hidden>全画面</button>
+  </div>
+</section>
+
+<!-- 遊び方 -->
+<section id="how" class="sheet" role="dialog" aria-label="遊び方">
+  <div class="box">
+    <h2>遊び方</h2>
+    <ul class="rules">
+      <li><svg viewBox="0 0 96 60"><path class="road" d="M4 48H50Q78 48 78 20V2"/><path class="l3" d="M4 48H50Q78 48 78 24"/><path class="tri" d="M70 27l8-13 8 13z"/></svg>
+        <div><b>おしている間だけ曲がる</b><p>車は自動で走る。画面のどこでもよいので、おすと次のカーブの向きに曲がる。パソコンはスペースキーかクリック。</p></div></li>
+      <li><svg viewBox="0 0 96 60"><path class="road" d="M4 32H92"/><path class="l1" d="M4 26C30 26 40 32 92 32"/><path class="l2" d="M4 38C30 38 40 32 92 32"/><path class="tri" d="M62 24l14 8-14 8z"/></svg>
+        <div><b>前の周の線に重なると加速</b><p>1周走るごとに、自分の線がコースに残る。重なっている線が多いほど速くなる。</p></div></li>
+      <li><svg viewBox="0 0 96 60"><path class="road" d="M4 32H92"/><path class="l1" d="M4 32H92"/><path class="l3" d="M22 8L70 54"/><path class="x" d="M38 24l16 16M54 24L38 40"/></svg>
+        <div><b>線をななめに横切ると減速</b><p>そっと近づけば、減速せずに乗れる。かべに当たっても減速する。</p></div></li>
+    </ul>
+    <p class="hint">6周の合計タイムで勝負。1周目の走りが、後の自分の道になる。</p>
+    <button id="b-how-close" class="main" type="button">とじる</button>
+  </div>
+</section>
+
+<!-- 一時停止 -->
+<section id="pause" class="sheet" role="dialog" aria-label="一時停止">
+  <div class="box small">
+    <h2>一時停止</h2>
+    <button id="b-resume" class="main" type="button">続ける</button>
+    <button id="b-retry" type="button">最初から</button>
+    <button id="b-quit" type="button">コース選びにもどる</button>
+  </div>
+</section>
+
+<!-- 結果 -->
+<section id="result" class="panel">
+  <p class="rlab"><span id="r-course"></span><span id="r-new" class="new" hidden>新記録</span></p>
+  <div class="total"><b id="r-time">0:00.00</b><span id="r-rank" class="rank">S</span></div>
+  <p id="r-diff" class="rdiff"></p>
+  <ol id="r-laps" class="laps"></ol>
+  <p id="r-stats" class="stats"></p>
+  <div class="acts"><button id="b-again" class="main" type="button">もう一度</button><button id="b-title" type="button">コース選び</button></div>
+</section>
+
+<!-- 画面がたて長の時 -->
+<div id="rotate" class="rotate"><svg viewBox="0 0 80 80"><rect x="8" y="26" width="64" height="34" rx="6"/><path d="M28 14a26 26 0 0 1 24 0M52 14l-1-8M52 14l-8 2"/></svg><p>スマホは横向きに、パソコンは画面を横に広げてください</p></div>
+
+<script src="js/course.js"></script>
+<script src="js/race.js"></script>
+<script src="js/autopilot.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
