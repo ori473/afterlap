@@ -7,7 +7,7 @@
 // ============================================================
 (function () {
   'use strict';
-  const VERSION = '1.2.0';                    // 中身を変えたら、この数字も変える（アプリはこれで新しいかを見分ける）
+  const VERSION = '1.3.0';                    // 中身を変えたら、この数字も変える（アプリはこれで新しいかを見分ける）
   const { LIST, LAPS, LAP_COLORS } = Course, { RULE, LEVELS } = Race;
   const APP = /AfterlapApp/.test(navigator.userAgent);   // Androidアプリの中で動いているか（アプリは初めから全画面）
   const $ = id => document.getElementById(id);
@@ -64,6 +64,7 @@
 
   // コースを画面のどこに置くか。タイトルと結果では右側に置く
   function layout() {
+    if (!race) return;                        // まだ準備中
     const w = innerWidth, h = innerHeight, side = ['title', 'how', 'result'].includes(screen);
     const bar = Math.max(44, Math.min(64, h * .1)); document.documentElement.style.setProperty('--hud', bar + 'px');
     const pad = document.body.classList.contains('touch') ? 86 : 8;          // スマホでは左右のボタンの場所を空ける
@@ -260,5 +261,20 @@
 
   $('ver').textContent = 'ver ' + VERSION + (APP ? ' アプリ版' : '');
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-  Draw.logo($('logo')); soundLabel(); Sound.set(save.sound); listCourses(); demo(); reveal(); requestAnimationFrame(loop);
+
+  // ---------- 最初の準備 ----------
+  // ロゴ・コース・背景が全部そろってから、タイトルを出す。バーが止まって見えないように、少し作ったら画面をかく時間を空ける
+  const rest = () => new Promise(r => { const t = setTimeout(r, 100); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r); }); });
+  async function prepare() {
+    const all = menu(); let t = performance.now(); Load.set(50); await rest();
+    for (let i = 0; i < all.length; i++) {
+      courseOf(all[i].id); Load.set(50 + (i + 1) / all.length * 35);
+      if (performance.now() - t > 12) { await rest(); t = performance.now(); }
+    }
+    while (!innerWidth || !innerHeight) await rest();        // 画面の大きさが決まるまで待つ
+    Draw.logo($('logo')); soundLabel(); Sound.set(save.sound); listCourses(); demo(); reveal(); Load.set(95);
+    requestAnimationFrame(loop); await rest(); await rest();  // 背景と車が1回かかれるまで待つ
+    Load.done();
+  }
+  prepare().catch(e => { console.error(e); Load.fail(); });
 })();
