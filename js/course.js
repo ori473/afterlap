@@ -37,6 +37,7 @@
   const LAP_COLORS = ['#ff3d81', '#29d3ff', '#ffd24a', '#5ee38a', '#b18cff', '#ffffff'];
 
   function build(def) {
+    if (def.path) return buildPath(def);       // 自分でかいたコース
     const P = def.points, n = P.length;
     // --- 角ごとに、丸いカーブの始まり・終わり・中心を計算する ---
     const corners = P.map((p, i) => {
@@ -62,26 +63,32 @@
       for (let k = 0; k < m; k++) { const a = a0 + c.dir * c.angle * k / m; add(c.c[0] + Math.cos(a) * c.r, c.c[1] + Math.sin(a) * c.r, i); }
       line(c.e, i === n - 1 ? S : corners[i + 1].s);
     });
-    // --- 同じ間かくに並べ直す ---
+    const { N, ds, total, x, y, ang, from } = spread(raw, STEP);
+    const corner = Int8Array.from(from, j => raw[j].corner);
+    const curve = Float32Array.from(corner, n => n < 0 ? 0 : corners[n].dir / corners[n].r);
+    return { ...def, corners, N, ds, length: total, x, y, ang, corner, dir: turns(corners, corner), curve };
+  }
+
+  // 輪になった点の列を、同じ間かくに並べ直す。from は「もとの何番目の点から作ったか」
+  function spread(raw, step) {
     let total = 0; const acc = [0];
     for (let i = 0; i < raw.length; i++) { const q = raw[(i + 1) % raw.length]; total += Math.hypot(q.x - raw[i].x, q.y - raw[i].y); acc.push(total); }
-    const N = Math.round(total / STEP), ds = total / N;
-    const x = new Float32Array(N), y = new Float32Array(N), ang = new Float32Array(N), corner = new Int8Array(N), dir = new Int8Array(N), curve = new Float32Array(N);
+    const N = Math.round(total / step), ds = total / N;
+    const x = new Float32Array(N), y = new Float32Array(N), ang = new Float32Array(N), from = new Int32Array(N);
     for (let i = 0, j = 0; i < N; i++) {
       const at = i * ds; while (acc[j + 1] < at) j++;
       const a = raw[j], b = raw[(j + 1) % raw.length], t = (at - acc[j]) / (acc[j + 1] - acc[j] || 1);
-      x[i] = a.x + (b.x - a.x) * t; y[i] = a.y + (b.y - a.y) * t; corner[i] = a.corner;
+      x[i] = a.x + (b.x - a.x) * t; y[i] = a.y + (b.y - a.y) * t; from[i] = j;
     }
-    for (let i = 0; i < N; i++) {
-      const p = (i + N - 1) % N, q = (i + 1) % N;
-      ang[i] = Math.atan2(y[q] - y[p], x[q] - x[p]);
-      curve[i] = corner[i] < 0 ? 0 : corners[corner[i]].dir / corners[corner[i]].r;
-    }
-    // --- それぞれの場所で「次はどちらに曲がるか」を調べる（道の矢印や自動運転で使う） ---
-    // カーブの中ならそのカーブの向き。直線なら次のカーブの向き
-    let next = corners[0].dir;
+    for (let i = 0; i < N; i++) { const p = (i + N - 1) % N, q = (i + 1) % N; ang[i] = Math.atan2(y[q] - y[p], x[q] - x[p]); }
+    return { N, ds, total, x, y, ang, from };
+  }
+  // それぞれの場所で「次はどちらに曲がるか」を調べる（道の矢印や自動運転で使う）
+  // カーブの中ならそのカーブの向き。直線なら次のカーブの向き
+  function turns(corners, corner) {
+    const N = corner.length, dir = new Int8Array(N); let next = corners[0].dir;
     for (let i = N * 2 - 1; i >= 0; i--) { const k = i % N; if (corner[k] >= 0) next = corners[corner[k]].dir; dir[k] = next; }
-    return { ...def, corners, N, ds, length: total, x, y, ang, corner, dir, curve };
+    return dir;
   }
 
   // ============================================================
@@ -155,6 +162,106 @@
     for (let i = 0; i < c.N; i += 6) for (let j = i + far; j < c.N && j - i <= c.N - far; j += 6) if (Math.hypot(c.x[i] - c.x[j], c.y[i] - c.y[j]) < gap) return null;
     return points;
   }
+
+  // ============================================================
+  // 自分でかいたコースを作る
+  //
+  // 1. 一筆でかいた線の、かき終わりとかき始めをつないで輪にする。かき始めがスタート、かいた向きが走る向き
+  // 2. 手のふるえを取り、急すぎる角を丸くし、ならんだ道がくっついていたら少しずつはなす
+  // 3. 走れる形になったかを調べる。線が交わる所は、そのまま交差点にする
+  // できた輪を path（横、たて、横、たて…）として保存する
+  // ============================================================
+  const AREA = { x1: 90, y1: 155, x2: 1190, y2: 645 };   // 道のまん中の線を置ける場所
+  const OWN = { node: 20, round: 80, gap: 124, turn: 164, near: 104, far: 260, shortest: 1500, longest: 6500 };
+  const keep = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // stroke は [[横, たて], …]。できたら { path }、だめなら { error: 'short'（短い） / 'long'（長い） / 'near'（道が近い） / 'sharp'（角が急） }
+  function fromStroke(stroke) {
+    let P = stroke.map(p => ({ x: keep(p[0], AREA.x1, AREA.x2), y: keep(p[1], AREA.y1, AREA.y2) }));
+    P = P.filter((p, i) => !i || Math.hypot(p.x - P[i - 1].x, p.y - P[i - 1].y) > 0.5);
+    const go = [0]; for (let i = 1; i < P.length; i++) go.push(go[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
+    const whole = go[go.length - 1] || 0;
+    if (whole < 300) return { error: 'short' };
+    if (whole > OWN.longest * 1.3) return { error: 'long' };
+    // --- かき始めを通りすぎていたら、いちばん近い所で切る ---
+    let cut = P.length - 1, best = 90;
+    for (let i = P.length - 1; i > 0 && go[i] > whole * 0.7; i--) { const d = Math.hypot(P[i].x - P[0].x, P[i].y - P[0].y); if (d < best) { best = d; cut = i; } }
+    P = P.slice(0, cut + 1);
+    let c = spread(P, OWN.node); for (let i = 0; i < 3; i++) smooth(c);
+    c = grow(c);
+    // --- 少し動かしては調べる。走れる形になったら、かいた形からはなれないように、そこで止める ---
+    let error = '';
+    for (let i = 0; i < 60; i++) {
+      const t = spread(list(c), OWN.node), path = []; smooth(t);
+      for (let k = 0; k < t.N; k++) path.push(Math.round(t.x[k] * 10) / 10, Math.round(t.y[k] * 10) / 10);
+      error = check(buildPath({ path })); if (!error) return { path };
+      if (error === 'long') break;
+      c = error === 'short' ? grow(t) : t;
+      for (let k = 0; k < 6; k++) relax(c);
+    }
+    return { error };
+  }
+  // 小さくかいた時は、形を変えずに、置ける場所いっぱいまで大きくする
+  function grow(c) {
+    const side = a => [Math.min(...a), Math.max(...a)], [l, r] = side(c.x), [t, b] = side(c.y);
+    const big = Math.min(OWN.shortest * 1.1 / c.total, (AREA.x2 - AREA.x1) / (r - l || 1), (AREA.y2 - AREA.y1) / (b - t || 1));
+    if (big <= 1) return c;
+    const mx = (l + r) / 2, my = (t + b) / 2, w = (r - l) / 2 * big, h = (b - t) / 2 * big, nx = keep(mx, AREA.x1 + w, AREA.x2 - w), ny = keep(my, AREA.y1 + h, AREA.y2 - h);
+    return spread(Array.from(c.x, (x, i) => ({ x: nx + (x - mx) * big, y: ny + (c.y[i] - my) * big })), OWN.node);
+  }
+  const list = c => Array.from(c.x, (x, i) => ({ x, y: c.y[i] }));
+  function smooth(c) {                         // となりの点との間に少し寄せて、なめらかにする
+    for (const a of [c.x, c.y]) { const o = Float32Array.from(a); for (let i = 0; i < c.N; i++) a[i] = o[i] / 2 + (o[(i + c.N - 1) % c.N] + o[(i + 1) % c.N]) / 4; }
+  }
+  // 急な角を丸くし、近い道をはなす。1回では少しだけ動かし、何回もくり返す
+  function relax(c) {
+    const { N, ds, x, y } = c, mx = new Float32Array(N), my = new Float32Array(N), tx = new Float32Array(N), ty = new Float32Array(N), far = Math.ceil(OWN.far / ds);
+    for (let i = 0; i < N; i++) {
+      const p = (i + N - 2) % N, q = (i + 2) % N, d = Math.hypot(x[q] - x[p], y[q] - y[p]) || 1; tx[i] = (x[q] - x[p]) / d; ty[i] = (y[q] - y[p]) / d;
+      const turn = Math.abs(wrapAngle(Math.atan2(y[q] - y[i], x[q] - x[i]) - Math.atan2(y[i] - y[p], x[i] - x[p])));
+      if (turn > 2 * ds / OWN.round) { mx[i] += ((x[p] + x[q]) / 2 - x[i]) * 0.25; my[i] += ((y[p] + y[q]) / 2 - y[i]) * 0.25; }
+    }
+    for (let i = 0; i < N; i++) for (let j = i + far; j < N && j - i <= N - far; j++) {
+      let dx = x[i] - x[j], dy = y[i] - y[j], d = Math.hypot(dx, dy); if (d >= OWN.turn) continue;
+      const gap = Math.min(j - i, N - j + i) < far * 2 ? OWN.turn : OWN.gap; if (d >= gap) continue;      // 折り返しの所は、広めに空ける
+      const along = Math.abs(tx[i] * tx[j] + ty[i] * ty[j]); if (along < 0.72) continue;     // 大きな角度で交わる所は、交差点なのではなさない
+      if (d < 6) { dx = -ty[i]; dy = tx[i]; d = 1; }                       // ぴったり重なっている時は、横にずらす
+      const f = Math.min(6, (gap + 4 - d) * 0.12) / d * Math.min(1, (along - 0.72) * 5); mx[i] += dx * f; my[i] += dy * f; mx[j] -= dx * f; my[j] -= dy * f;
+    }
+    for (let k = 0; k < 2; k++) smooth({ N, x: mx, y: my });                // 動かす量をならして、角ばらないようにする
+    for (let i = 0; i < N; i++) { x[i] = keep(x[i] + keep(mx[i], -12, 12), AREA.x1, AREA.x2); y[i] = keep(y[i] + keep(my[i], -12, 12), AREA.y1, AREA.y2); }
+  }
+  function check(c) {
+    if (c.length < OWN.shortest * 0.8) return 'short';
+    if (c.length > OWN.longest) return 'long';
+    if (Math.max(...c.curve.map(Math.abs)) > 1 / 62) return 'sharp';
+    const far = Math.ceil(OWN.far / c.ds);
+    for (let i = 0; i < c.N; i += 5) for (let j = i + far; j < c.N && j - i <= c.N - far; j += 5)
+      if (Math.hypot(c.x[i] - c.x[j], c.y[i] - c.y[j]) < OWN.near && Math.abs(Math.cos(c.ang[i] - c.ang[j])) > 0.77) return 'near';
+    return '';
+  }
+
+  // path から、ほかのコースと同じ形のデータを作る
+  function buildPath(def) {
+    const n = def.path.length / 2, p = (i, k) => def.path[(i + n) % n * 2 + k], raw = [];
+    for (let i = 0; i < n; i++) for (let m = 0; m < 8; m++) {              // 点の間を、なめらかな曲線でつなぐ
+      const t = m / 8, f = k => { const a = p(i - 1, k), b = p(i, k), c = p(i + 1, k), d = p(i + 2, k); return b + t * (c - a) / 2 + t * t * (a - 2.5 * b + 2 * c - d / 2) + t * t * t * (1.5 * (b - c) + (d - a) / 2); };
+      raw.push({ x: f(0), y: f(1) });
+    }
+    const { N, ds, total, x, y, ang } = spread(raw, STEP), curve = new Float32Array(N), corner = new Int8Array(N).fill(-1), corners = [];
+    for (let i = 0; i < N; i++) curve[i] = wrapAngle(ang[(i + 6) % N] - ang[(i + N - 6) % N]) / (12 * ds);
+    // --- 曲がり方が大きい所をカーブ、それ以外を直線とみなす ---
+    const side = i => Math.abs(curve[i]) < 1 / 450 ? 0 : Math.sign(curve[i]);
+    for (let i = 0; i < N;) {
+      let j = i + 1, angle = Math.abs(curve[i]) * ds; const s = side(i);
+      while (j < N && side(j) === s && angle < 2.6) angle += Math.abs(curve[j++]) * ds;     // 長いカーブは、いくつかに分ける
+      if (s && angle > 0.18 && corners.length < 120) { corner.fill(corners.length, i, j); corners.push({ dir: s, r: (j - i) * ds / angle, angle }); }
+      i = j;
+    }
+    if (!corners.length) corners.push({ dir: 1, r: 999, angle: 0 });
+    return { ...def, corners, N, ds, length: total, x, y, ang, corner, dir: turns(corners, corner), curve };
+  }
+
   const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
   // i番目の点から、横に off ずれた場所
@@ -163,5 +270,5 @@
     return [c.x[k] + Math.cos(a) * f * c.ds - Math.sin(a) * off, c.y[k] + Math.sin(a) * f * c.ds + Math.cos(a) * off];
   }
 
-  G.Course = { WORLD, HALF, STEP, LAPS, LAP_COLORS, LIST, build, random, at };
+  G.Course = { WORLD, HALF, STEP, LAPS, LAP_COLORS, LIST, LOOKS, AREA, build, random, fromStroke, dice, at };
 })(typeof window === 'undefined' ? globalThis : window);

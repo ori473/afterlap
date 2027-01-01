@@ -8,7 +8,7 @@
 // ============================================================
 (function (G) {
   'use strict';
-  const { HALF, LAP_COLORS, at } = G.Course;
+  const { HALF, LAP_COLORS, AREA, at } = G.Course;
   const TAU = Math.PI * 2;
   const calm = G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -43,6 +43,7 @@
     }
     function drawBase() {
       const c = course, k = bg;
+      if (!c) return drawPaper(k);
       k.setTransform(1, 0, 0, 1, 0, 0); k.fillStyle = c.ground; k.fillRect(0, 0, W, H);
       world(k); k.lineJoin = 'round'; k.lineCap = 'butt';
       const loop = () => { road(k, 0, c.N - 1); k.closePath(); };
@@ -75,7 +76,8 @@
         const first = c.corner.indexOf(n);
         for (let m = 0; m < 3; m++) {
           const i = first - 30 + m * 8, j = ((i % c.N) + c.N) % c.N;
-          if (c.corner[j] >= 0) continue;
+          let free = true; for (let q = i; q < first; q++) if (c.corner[(q + c.N) % c.N] >= 0) free = false;   // 間に別のカーブがある時はかかない
+          if (!free) continue;
           k.save(); k.translate(c.x[j], c.y[j]); k.rotate(c.ang[j]); k.scale(1, cn.dir);
           k.strokeStyle = `rgba(243,241,234,${.2 + m * .12})`; k.lineWidth = 6; k.lineJoin = 'miter';
           k.beginPath(); k.moveTo(-12, 0); k.lineTo(0, 13); k.lineTo(12, 0); k.stroke(); k.restore();
@@ -87,6 +89,30 @@
       for (let a = 0; a < 2; a++) for (let b = 0; b < 10; b++) { k.fillStyle = (a + b) % 2 ? '#14171c' : '#f3f1ea'; k.fillRect(-q + a * q, -HALF + b * q, q, q); }
       k.restore();
     }
+
+    // --- コースをかく画面：まだ何もない用紙 ---
+    function drawPaper(k) {
+      const x = AREA.x1 - HALF, y = AREA.y1 - HALF, w = AREA.x2 - AREA.x1 + HALF * 2, h = AREA.y2 - AREA.y1 + HALF * 2;
+      k.setTransform(1, 0, 0, 1, 0, 0); k.fillStyle = '#0f1419'; k.fillRect(0, 0, W, H); world(k);
+      k.fillStyle = '#151b22'; k.fillRect(x, y, w, h);
+      k.fillStyle = '#2c3540'; for (let a = x + 42; a < x + w - 20; a += 50) for (let b = y + 41; b < y + h - 20; b += 50) k.fillRect(a - 1.5, b - 1.5, 3, 3);
+      k.setLineDash([14, 12]); k.strokeStyle = '#566270'; k.lineWidth = 2.5; k.strokeRect(x, y, w, h); k.setLineDash([]);
+    }
+    // かいている線を、道のはばで見せる。pts は [[横, たて], …]、bad は「コースにできなかった線」
+    function sketch(pts, bad) {
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.drawImage(base, 0, 0);
+      if (!pts.length) return;
+      const a = pts[0], z = pts[pts.length - 1], b = pts[Math.max(0, pts.length - 6)];
+      world(g); g.lineJoin = 'round'; g.lineCap = 'round';
+      const line = (color, w) => { g.beginPath(); g.moveTo(a[0], a[1]); for (const p of pts) g.lineTo(p[0], p[1]); g.strokeStyle = color; g.lineWidth = w; g.stroke(); };
+      line('#7d858f', HALF * 2 + 5); line('#262a32', HALF * 2);
+      g.setLineDash([10, 16]); g.beginPath(); g.moveTo(z[0], z[1]); g.lineTo(a[0], a[1]); g.strokeStyle = '#7d858f'; g.lineWidth = 3; g.stroke(); g.setLineDash([]);   // かき終わりとかき始めは、あとでつながる
+      const color = bad ? '#ff7a68' : LAP_COLORS[0]; line(color, 5);
+      g.fillStyle = '#f3f1ea'; g.beginPath(); g.arc(a[0], a[1], 13, 0, TAU); g.fill();                     // スタート
+      if (pts.length > 2) { g.save(); g.translate(z[0], z[1]); g.rotate(Math.atan2(z[1] - b[1], z[0] - b[0])); g.fillStyle = color; g.beginPath(); g.moveTo(26, 0); g.lineTo(-10, -18); g.lineTo(-10, 18); g.fill(); g.restore(); }   // 進む向き
+    }
+    // 画面の場所（ピクセル）を、ゲームの世界の場所に直す
+    function toWorld(px, py) { const dpr = W / canvas.clientWidth; return [(px * dpr - ox) / scale, (py * dpr - oy) / scale]; }
 
     // --- 線をかく ---
     function path(k, off, from, to) {
@@ -185,7 +211,7 @@
       g.globalAlpha = 1;
     }
     function clear() { bits = []; pops = []; shake = 0; }
-    return { layout, redraw, frame, happen, clear };
+    return { layout, redraw, frame, happen, clear, sketch, toWorld };
   }
 
   // 一文字ずつ「走った線」のようにかいたロゴ

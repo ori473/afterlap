@@ -3,11 +3,11 @@
 // 画面の切りかえ、操作、記録の保存、毎回の計算と絵の順番を受け持つ
 //
 // 画面の種類： title（タイトル） how（遊び方） count（3・2・1） race（走行中）
-//              pause（一時停止） goal（ゴール直後） result（結果）
+//              draw（コースをかく） pause（一時停止） goal（ゴール直後） result（結果）
 // ============================================================
 (function () {
   'use strict';
-  const VERSION = '1.3.0';                    // 中身を変えたら、この数字も変える（アプリはこれで新しいかを見分ける）
+  const VERSION = '1.4.0';                    // 中身を変えたら、この数字も変える（アプリはこれで新しいかを見分ける）
   const { LIST, LAPS, LAP_COLORS } = Course, { RULE, LEVELS } = Race;
   const APP = /AfterlapApp/.test(navigator.userAgent);   // Androidアプリの中で動いているか（アプリは初めから全画面）
   const $ = id => document.getElementById(id);
@@ -20,14 +20,16 @@
     normal: { c1: [64, 69, 76], c2: [69, 74, 83], c3: [75, 85, 93], random: [21, 0.2, 4.2, 10.2] },
     hard: { c1: [56, 60, 67], c2: [60, 64, 72], c3: [66, 73, 80], random: [18, 1.6, 4.6, 10.6] }
   };
-  const goals = c => { const k = RANK[save.level], [per, ...plus] = k.random; return k[c.id] || plus.map(v => Math.round(per * c.length / 1000 + v)); };
+  const goals = c => { if (c.goals) return c.goals[save.level];       // 自分でかいたコースは、保存する時に調べてある
+     const k = RANK[save.level], [per, ...plus] = k.random; return k[c.id] || plus.map(v => Math.round(per * c.length / 1000 + v)); };
   const rankOf = (c, t) => 'SABC'[goals(c).filter(v => t > v).length];
 
   // ---------- 記録の保存（遊んだスマホやパソコンの中だけ） ----------
   // best＝コースごとの記録、favs＝お気に入りのコース、random＝今のランダムなコース
+  // mine＝自分でかいたコース、made＝今までにかいた数（名前と番号に使う）
   // level＝難易度。記録はコースと難易度の組み合わせごとに残す（例：「c1:normal」）
   const KEY = 'afterlap-v3', FAV_MAX = 30;
-  let save = { best: {}, favs: [], random: null, sound: true, course: 'c1', level: 'normal', seen: false };
+  let save = { best: {}, favs: [], mine: [], made: 0, random: null, sound: true, course: 'c1', level: 'normal', seen: false };
   const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };   // 読めない時はそのまま遊ぶ
   const old = read('afterlap-v2');
   // ルールが変わってタイムを比べられないので、前の版（v2）からはお気に入りと音の設定だけを引きつぐ
@@ -39,10 +41,11 @@
   // ---------- コースの一覧 ----------
   const newRandom = () => { save.random = Course.random(Math.floor(Math.random() * 36 ** 4)); };
   if (!save.random) newRandom();
+  const isMine = id => save.mine.some(d => d.id === id);
   const isFav = id => save.favs.some(d => d.id === id);
   if (isFav(save.random.id)) newRandom();
-  // 選べるコース：決まった3つ、ランダム、お気に入り
-  const menu = () => [...LIST, ...(isFav(save.random.id) ? [] : [save.random]), ...save.favs];
+  // 選べるコース：決まった3つ、ランダム、お気に入り、自分でかいたコース
+  const menu = () => [...LIST, ...(isFav(save.random.id) ? [] : [save.random]), ...save.favs, ...save.mine];
   const built = {};                           // 一度作ったコースは、とっておいて使い回す
   const courseOf = id => built[id] || (built[id] = Course.build(menu().find(d => d.id === id)));
   // もう選べなくなったランダムコースの記録は消す
@@ -65,17 +68,18 @@
   // コースを画面のどこに置くか。タイトルと結果では右側に置く
   function layout() {
     if (!race) return;                        // まだ準備中
-    const w = innerWidth, h = innerHeight, side = ['title', 'how', 'result'].includes(screen);
+    const w = innerWidth, h = innerHeight, side = ['title', 'how', 'result', 'draw'].includes(screen), blank = screen === 'draw' && !own;
     const bar = Math.max(44, Math.min(64, h * .1)); document.documentElement.style.setProperty('--hud', bar + 'px');
     const pad = document.body.classList.contains('touch') ? 86 : 8;          // スマホでは左右のボタンの場所を空ける
-    const panel = $(screen === 'result' ? 'result' : 'title').offsetWidth || Math.min(400, w * .46);
-    draw.layout(race.course, side ? { left: panel + 24, right: 16, top: 16, bottom: 16 } : { left: pad, right: pad, top: bar, bottom: 8 });
-    draw.redraw(race);
+    const panel = $(['result', 'draw'].includes(screen) ? screen : 'title').offsetWidth || Math.min(400, w * .46);
+    draw.layout(blank ? null : race.course, side ? { left: panel + 24, right: 16, top: 16, bottom: 16 } : { left: pad, right: pad, top: bar, bottom: 8 });
+    if (!blank) draw.redraw(race);
   }
 
   // ---------- 画面ごとの始まり ----------
-  function demo() {        // タイトルの後ろで走る、自動運転
-    race = Race.create(courseOf(pick), save.level); pilot = Autopilot.create({ ahead: .5, delay: 6, miss: .05, dead: .06, aim: (r, i) => r.lines.length ? r.lines[0].off[i] : r.course.dir[i] * 14 });
+  const sameLine = (r, i) => r.lines.length ? r.lines[0].off[i] : r.course.dir[i] * 14;      // 1周目は内側、その後は1周目の線をねらう
+  function demo(course = courseOf(pick)) {        // タイトルの後ろで走る、自動運転
+    race = Race.create(course, save.level); pilot = Autopilot.create({ ahead: .5, delay: 6, miss: .05, dead: .06, aim: sameLine });
     race.speed = RULE.base * race.level.speed; ready();
   }
   function ready() { prev = { x: race.x, y: race.y, head: race.head }; left = 0; draw.clear(); layout(); }
@@ -148,10 +152,10 @@
       const c = courseOf(d.id), b = save.best[bestKey(d.id)], on = d.id === pick, random = d === save.random;
       return `<button type="button" role="radio" data-id="${d.id}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${Draw.thumb(c)}<span><b>${random ? 'RANDOM' : d.name}</b><small>${random ? '毎回ちがう形のコース' : d.note}</small></span><span class="best">${b ? `<i>${rankOf(c, b.time)}</i>${fmt(b.time)}` : '記録なし'}</span></button>`;
     };
-    const favs = menu().filter(d => isFav(d.id)), rest = menu().filter(d => !isFav(d.id));
-    $('courses').innerHTML = rest.map(row).join('') + (favs.length ? '<h2>★ お気に入り</h2>' + favs.map(row).join('') : '');
+    const favs = menu().filter(d => isFav(d.id)), fixed = menu().filter(d => !isFav(d.id) && !isMine(d.id));
+    $('courses').innerHTML = fixed.map(row).join('') + (favs.length ? '<h2>★ お気に入り</h2>' + favs.map(row).join('') : '') + (save.mine.length ? '<h2>自分でかいたコース</h2>' + save.mine.map(row).join('') : '');
     $('levels').innerHTML = Object.keys(LEVELS).map(k => `<button type="button" role="radio" data-level="${k}" aria-checked="${k === save.level}" tabindex="${k === save.level ? 0 : -1}">${LEVELS[k].name}</button>`).join('');
-    $('b-new').hidden = pick !== save.random.id; $('b-drop').hidden = !isFav(pick);
+    $('b-new').hidden = pick !== save.random.id; $('b-drop').hidden = !isFav(pick); $('b-del').hidden = !isMine(pick); $('b-del').textContent = '消す';
   }
   function choose(id, focus) {
     pick = id; save.course = id; store(); const top = $('courses').scrollTop; listCourses(); demo(); $('courses').scrollTop = top;
@@ -184,10 +188,70 @@
   // 外したコースはすぐには消さず、ランダムの場所に置いておく（まちがえて外しても、記録が残る）
   function dropFav(id) { const d = save.favs.find(f => f.id === id); save.favs = save.favs.filter(f => f !== d); save.random = Object.assign({}, d, { note: 'ランダムなコース' }); }
 
+  // ---------- コースをかく ----------
+  let own = null, stroke = [], strokeId = null, strokeBad = false, keeping = false;   // own＝できたコース、stroke＝かいている線、strokeId＝かいている指
+  const FAILED = { short: 'もう少し長くかいてください。', long: '線が長すぎます。もう少し短くかいてください。', near: '道が近すぎる所があります。間を空けてかいてください。', sharp: '急すぎる角があります。大きく、ゆるやかにかいてください。' };
+  function drawText(text, bad) { $('d-text').textContent = text; $('d-text').className = bad ? 'bad' : ''; $('b-keep').hidden = !own; }
+  function toDraw() {
+    own = null; stroke = []; strokeId = null; strokeBad = false; show('draw'); layout();
+    drawText('右の用紙に、一筆で輪をかこう。かき始めがスタートで、かいた向きに走る。');
+  }
+  // 指の場所を用紙の上の場所に直す。用紙の外に出た時は、ふちで止める
+  const paper = e => { const p = draw.toWorld(e.clientX, e.clientY), A = Course.AREA; return [Race.clamp(p[0], A.x1, A.x2), Race.clamp(p[1], A.y1, A.y2)]; };
+  function strokeStart(e) { if (keeping) return; strokeId = e.pointerId; strokeBad = false; stroke = [paper(e)]; try { $('view').setPointerCapture(strokeId); } catch (x) { /* 使えない時は、そのままでよい */ } }
+  function strokeMove(e) {
+    const many = e.getCoalescedEvents ? e.getCoalescedEvents() : [];                  // 速く動かした時の、とちゅうの点も使う
+    for (const p of many.length ? many : [e]) { const a = paper(p), b = stroke[stroke.length - 1]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 3) stroke.push(a); }
+    if (stroke.length === 13 || (own && stroke.length > 12)) {                        // 新しくかき始めたら、前のコースは消す
+      const had = own; own = null; if (had) layout();
+      drawText('そのまま1周かこう。かき始めの近くではなすと、つながる。');
+    }
+  }
+  function strokeEnd() {
+    strokeId = null; if (own || stroke.length < 5) { if (own) stroke = []; return; }   // さわっただけの時は、何もしない
+    const made = Course.fromStroke(stroke);
+    if (made.error) { strokeBad = true; drawText(FAILED[made.error], true); return; }
+    const look = Course.LOOKS[save.made % Course.LOOKS.length];
+    own = { id: 'draw', name: 'MY-' + (save.made + 1), note: '自分でかいたコース', ground: look[0], contour: look[1], path: made.path };
+    stroke = []; demo(Course.build(own));
+    drawText('コースができた。急な角や近すぎる道は、走れるように直してある。かき直したい時は、もう一度かこう。');
+  }
+  // ブラウザは、指を速く動かしてはなした直後のタップを無視する（スクロールを止めるタップと考えるため）。
+  // そのままだと「保存する」が1回で効かないので、用紙の上ではブラウザの指の動きを止めておく
+  $('view').addEventListener('touchstart', e => { if (screen === 'draw') e.preventDefault(); }, { passive: false });
+  // 評価の目安を決めるために、3つの難易度で自動運転を4回ずつ走らせる（画面には出さない）
+  async function measure(c) {
+    const all = {};
+    for (const level of Object.keys(LEVELS)) {
+      let sum = 0;
+      for (let n = 1; n <= 4; n++) {
+        const r = Race.create(c, level), drive = Autopilot.create({ ahead: .55, delay: 12, miss: .05, dead: .08, random: Course.dice(n * 991), aim: sameLine });
+        while (!r.done && r.time < 400) { r.events.length = 0; Race.step(r, drive(r)); }
+        sum += r.time; await rest();
+      }
+      all[level] = [.975, 1.035, 1.14].map(k => Math.round(sum / 4 * k));
+    }
+    return all;
+  }
+  async function keepOwn() {
+    if (!own || keeping) return;
+    if (save.mine.length >= FAV_MAX) { drawText(FAV_MAX + '個でいっぱいです。コース選びで、いらないコースを消してください。', true); return; }
+    keeping = true; $('b-keep').textContent = '保存しています'; const made = own;
+    made.goals = await measure(race.course);
+    keeping = false; $('b-keep').textContent = '保存する'; if (screen !== 'draw' || own !== made) return;     // とちゅうでもどった時は、保存しない
+    save.made++; made.id = 'd' + save.made; save.mine.push(made); pick = save.course = made.id; toTitle();
+  }
+  // 消すと元にもどせないので、2回おした時だけ消す
+  function dropMine() {
+    if ($('b-del').textContent === '消す') { $('b-del').textContent = '本当に消す？'; return; }
+    save.mine = save.mine.filter(d => d.id !== pick); tidy(); choose(pick); reveal();
+  }
+
   // ---------- ボタン ----------
   const on = (id, f) => $(id).addEventListener('click', f);
   on('b-start', start); on('b-again', start); on('b-retry', start); on('b-title', toTitle);
   on('b-fav', toggleFav); on('b-other', () => { another(); start(); }); on('b-new', () => { another(); choose(pick); }); on('b-drop', () => { dropFav(pick); tidy(); choose(pick); }); on('b-quit', toTitle); on('b-resume', resume); on('b-pause', pause);
+  on('b-draw', toDraw); on('b-back', toTitle); on('b-keep', keepOwn); on('b-del', dropMine);
   on('b-how', () => { show('how'); $('b-how-close').focus(); }); on('b-how-close', () => { show('title'); $('b-how').focus(); });
   function soundLabel() { $('b-sound').textContent = save.sound ? '音 オン' : '音 オフ'; $('b-sound').setAttribute('aria-pressed', save.sound); }
   on('b-sound', () => { save.sound = !save.sound; Sound.set(save.sound); store(); soundLabel(); });
@@ -203,15 +267,16 @@
   addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') touch();
     if (e.target.closest('button') || e.button > 0) return;
+    if (screen === 'draw') { if (e.target === $('view') && strokeId === null) strokeStart(e); return; }
     Sound.wake(); if (screen === 'race' || screen === 'count') pressing.set('p' + e.pointerId, half(e));
   });
-  addEventListener('pointermove', e => { if (pressing.has('p' + e.pointerId)) pressing.set('p' + e.pointerId, half(e)); });
+  addEventListener('pointermove', e => { if (e.pointerId === strokeId && screen === 'draw') strokeMove(e); if (pressing.has('p' + e.pointerId)) pressing.set('p' + e.pointerId, half(e)); });
   function touch() { if (!document.body.classList.contains('touch')) { document.body.classList.add('touch'); layout(); } }
   const KEYS = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
-  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => pressing.delete('p' + e.pointerId));
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { pressing.delete('p' + e.pointerId); if (e.pointerId === strokeId) { if (screen === 'draw') strokeEnd(); else strokeId = null; } });
   addEventListener('keydown', e => {
     const run = screen === 'race' || screen === 'count';
-    if (e.code === 'Escape' || e.code === 'KeyP') { if (run) pause(); else if (screen === 'pause') resume(); else if (screen === 'how') show('title'); return; }
+    if (e.code === 'Escape' || e.code === 'KeyP') { if (run) pause(); else if (screen === 'pause') resume(); else if (screen === 'how') show('title'); else if (screen === 'draw') toTitle(); return; }
     if (e.code === 'KeyR' && !e.repeat && (run || screen === 'result')) return start();
     if (run && KEYS[e.code]) { e.preventDefault(); if (!e.repeat) pressing.set(e.code, KEYS[e.code]); }
   });
@@ -223,7 +288,7 @@
 
   // アプリの「もどる」ボタン。画面を1つもどせたら true、もどる所がなければ false（アプリを閉じる）
   window.appBack = () => {
-    if (screen === 'race' || screen === 'count') pause(); else if (screen === 'pause' || screen === 'result') toTitle(); else if (screen === 'how') show('title'); else return screen === 'goal';
+    if (screen === 'race' || screen === 'count') pause(); else if (['pause', 'result', 'draw'].includes(screen)) toTitle(); else if (screen === 'how') show('title'); else return screen === 'goal';
     return true;
   };
 
@@ -231,7 +296,7 @@
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
-    const moving = screen === 'race' || (pilot && (screen === 'title' || screen === 'how'));
+    const moving = screen === 'race' || (pilot && (screen === 'title' || screen === 'how' || (screen === 'draw' && own)));
 
     if (screen === 'count') {
       count -= dt; const text = count > 0 ? String(Math.ceil(count)) : '';
@@ -248,12 +313,13 @@
         if (!pilot) log();
         while (race.events.length) happen(race.events.shift());
       }
-      if (pilot && race.done) demo();
+      if (pilot && race.done) demo(race.course);
     }
     if (screen === 'race') {
       $('h-time').textContent = fmt(race.time); $('h-speed').textContent = Math.round(race.speed * .75);
       Sound.drive(race.speed, Math.abs(Race.wrap(race.head - race.move)), true);
     }
+    if (screen === 'draw' && !own) { draw.sketch(stroke, strokeBad); return; }
     const running = moving || screen === 'goal';
     draw.frame(race, running ? dt : 0, { mix: moving ? Math.min(1, left / RULE.dt) : 1, prev, ghost: ['race', 'count', 'pause'].includes(screen) ? ghost() : null });
     const s = pilot ? 0 : steer(); $('pad-l').className = s < 0 ? 'on' : ''; $('pad-r').className = s > 0 ? 'on' : '';

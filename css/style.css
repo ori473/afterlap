@@ -16,6 +16,7 @@ b,.speed,.dim,.lab{font-family:var(--num);font-variant-numeric:tabular-nums}
 /* 画面の切りかえ。body の data-screen に合うものだけ出す */
 .panel,.sheet,.hud,.count,.tip,.pads,body:not(.touch) .pads{display:none}
 [data-screen=title] #title,[data-screen=how] #title,[data-screen=result] #result{display:flex}
+[data-screen=draw] #draw{display:flex}
 [data-screen=how] #how,[data-screen=pause] #pause{display:flex}
 [data-screen=race] .hud,[data-screen=count] .hud,[data-screen=pause] .hud,[data-screen=goal] .hud{display:flex}
 [data-screen=race] .pads,[data-screen=count] .pads{display:block}
@@ -28,7 +29,7 @@ button:focus-visible{outline:3px solid var(--l2);outline-offset:2px}
 button.main{background:var(--l3);border-color:var(--l3);color:#15120a;font-weight:700;font-size:18px;min-height:52px}
 button.main:hover{background:#ffdf7d}
 button:active{transform:translateY(1px)}
-.sub{display:flex;gap:8px}.sub button{flex:1;font-size:14px;color:#c6cdd5;padding:0 8px;white-space:nowrap}
+.sub{display:flex;gap:8px}.sub button{flex:1 1 auto;font-size:14px;color:#c6cdd5;padding:0 5px;white-space:nowrap}
 
 .acts{display:flex;gap:8px}.acts .main{flex:1.7}.acts button{flex:1;padding:0 8px;white-space:nowrap}
 
@@ -46,6 +47,10 @@ h1 svg{display:block;width:100%;height:auto}
 .courses small{display:block;font-size:12px;color:var(--dim);line-height:1.35}
 .courses .best{font-family:var(--num);font-size:15px;text-align:right;color:#d5d9dd;font-variant-numeric:tabular-nums}
 .courses .best i{display:block;font-style:normal;font-size:20px;color:var(--l3)}
+
+/* コースをかく画面 */
+#draw{width:min(250px,26vw)}#draw p{font-size:15px;line-height:1.7;color:#c6cdd5}#draw p.bad{color:var(--bad)}
+[data-screen=draw] #view{cursor:crosshair}
 
 /* 難易度 */
 .levels{display:flex}
@@ -113,6 +118,7 @@ h2{font-size:20px}
   .fav{min-height:40px;font-size:13px;padding:0 9px}.acts button{font-size:14px;padding:0 4px}.acts .main{font-size:16px}.new{font-size:12px;padding:2px 6px}.rlab{font-size:16px;gap:8px}.rlab small{font-size:12px}
   button.main{min-height:46px}
   .hud-lap b{font-size:24px}.hud-time b{font-size:25px}.speed b{font-size:19px}.pips i{width:12px}
+  #draw p{font-size:13px;line-height:1.55}
   .box{padding:12px 18px;gap:8px}.rules{gap:6px}.rules li{grid-template-columns:72px 1fr}.rules svg{width:72px}.rules b{font-size:15px}.rules p{font-size:13px;line-height:1.4}.hint{font-size:13px}
   .laps{gap:1px}.laps li{font-size:13px}.laps i{height:6px}.stats,.rdiff{font-size:13px;line-height:1.4}.tip{font-size:15px}
 }

@@ -54,7 +54,7 @@ window.Load = (() => {
   return { set, fail, done };
 })();
 </script>
-<link rel="stylesheet" href="css/style.css?v=1.3.0">
+<link rel="stylesheet" href="css/style.css?v=1.4.0">
 
 <!-- コース・車・線は、すべてこの1枚のキャンバスにかく -->
 <canvas id="view" aria-label="レースの画面"></canvas>
@@ -77,12 +77,21 @@ window.Load = (() => {
   <p class="lead">味方は、1周前の自分。<small id="ver"></small></p>
   <div id="courses" class="courses" role="radiogroup" aria-label="コース"></div>
   <div id="levels" class="levels" role="radiogroup" aria-label="難易度"></div>
-  <div class="acts"><button id="b-start" class="main" type="button">スタート</button><button id="b-new" type="button" hidden>作り直す</button><button id="b-drop" type="button" hidden>★ 外す</button></div>
+  <div class="acts"><button id="b-start" class="main" type="button">スタート</button><button id="b-new" type="button" hidden>作り直す</button><button id="b-drop" type="button" hidden>★ 外す</button><button id="b-del" type="button" hidden>消す</button></div>
   <div class="sub">
+    <button id="b-draw" type="button">コースをかく</button>
     <button id="b-how" type="button">遊び方</button>
     <button id="b-sound" type="button" aria-pressed="true">音 オン</button>
     <button id="b-full" type="button" hidden>全画面</button>
   </div>
+</section>
+
+<!-- コースをかく画面。線は右側のキャンバスにかく -->
+<section id="draw" class="panel">
+  <h2>コースをかく</h2>
+  <p id="d-text" role="status"></p>
+  <button id="b-keep" class="main" type="button" hidden>保存する</button>
+  <button id="b-back" type="button">もどる</button>
 </section>
 
 <!-- 遊び方 -->
@@ -125,11 +134,11 @@ window.Load = (() => {
 <!-- 画面がたて長の時 -->
 <div id="rotate" class="rotate"><svg viewBox="0 0 80 80"><rect x="8" y="26" width="64" height="34" rx="6"/><path d="M28 14a26 26 0 0 1 24 0M52 14l-1-8M52 14l-8 2"/></svg><p>スマホは横向きに、パソコンは画面を横に広げてください</p></div>
 
-<script src="js/course.js?v=1.3.0"></script>
-<script src="js/race.js?v=1.3.0"></script>
-<script src="js/autopilot.js?v=1.3.0"></script>
-<script src="js/draw.js?v=1.3.0"></script>
-<script src="js/sound.js?v=1.3.0"></script>
-<script src="js/main.js?v=1.3.0"></script>
+<script src="js/course.js?v=1.4.0"></script>
+<script src="js/race.js?v=1.4.0"></script>
+<script src="js/autopilot.js?v=1.4.0"></script>
+<script src="js/draw.js?v=1.4.0"></script>
+<script src="js/sound.js?v=1.4.0"></script>
+<script src="js/main.js?v=1.4.0"></script>
 </body>
 </html>
